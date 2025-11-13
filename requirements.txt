@@ -1,0 +1,9 @@
+yt-dlp
+ultralytics
+python-telegram-bot
+ffmpeg-python
+pydantic
+numpy
+Pillow
+tqdm
+rev-ai
