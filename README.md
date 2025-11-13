@@ -1,13 +1,13 @@
-# Auto-Reels в Telegram
+# auto-reels-telegram
 
-Программа для автоматизированной публикации Reels-видео с подержанными автомобилями в Telegram-канал.
+Automated Telegram publisher for car sales Reels, featuring yt-dlp, rev.ai ASR, YOLOv8 car detection, and NLP parsing.
 
 ## Описание
 
 Проект реализует сквозной процесс:
 1.  **Загрузка видео** из Instagram Reels (через `yt-dlp`).
 2.  **Извлечение аудио** (через `ffmpeg`).
-3.  **Распознавание речи** (через OpenAI Whisper API) с получением временных меток.
+3.  **Распознавание речи** (через rev.ai API) с получением временных меток.
 4.  **Детекция автомобиля** на кадрах (через YOLOv8) для определения первого кадра с машиной (`t_car`).
 5.  **NLP-парсинг** транскрипции для извлечения марки, модели, года, цены и других характеристик.
 6.  **Генерация краткого описания** и публикация поста (фото + текст) в Telegram-канал.
@@ -22,7 +22,7 @@
 ### 2. Клонирование репозитория
 
 ```bash
-git clone <URL_РЕПОЗИТОРИЯ> # Замените на реальный URL, если будете загружать на GitHub
+git clone https://github.com/MaximushkaBed/auto-reels-telegram.git
 cd auto_reels_bot
 ```
 
@@ -92,7 +92,7 @@ auto_reels_bot/
 └── src/
     ├── __init__.py
     ├── media_processor.py  # Загрузка видео (yt-dlp) и извлечение аудио (ffmpeg)
-    ├── asr_processor.py    # Распознавание речи (Whisper API)
+    ├── asr_processor.py    # Распознавание речи (rev.ai API)
     ├── car_detector.py     # Детекция автомобиля (YOLOv8) и поиск t_car
     ├── nlp_parser.py       # Парсинг текста и генерация описания
     └── telegram_publisher.py # Публикация в Telegram
