@@ -50,6 +50,8 @@ pip install -r requirements.txt
 | `REVAI_ACCESS_TOKEN` | Ключ для доступа к rev.ai API. |
 | `TELEGRAM_BOT_TOKEN` | Токен вашего Telegram-бота. |
 | `TELEGRAM_CHANNEL_ID` | ID вашего Telegram-канала (например, `@my_channel` или `-1001234567890`). |
+| `YTDL_USER` | (Опционально) Логин Instagram для авторизации yt-dlp. |
+| `YTDL_PASS` | (Опционально) Пароль Instagram для авторизации yt-dlp. |
 
 Вы можете создать файл `.env` или экспортировать переменные в сессии:
 
@@ -57,11 +59,14 @@ pip install -r requirements.txt
 export REVAI_ACCESS_TOKEN='ВАШ_КЛЮЧ_REVAI'
 export TELEGRAM_BOT_TOKEN='ВАШ_ТОКЕН'
 export TELEGRAM_CHANNEL_ID='ВАШ_ID_КАНАЛА'
+export YTDL_USER='ВАШ_ЛОГИН_INSTAGRAM'
+export YTDL_PASS='ВАШ_ПАРОЛЬ_INSTAGRAM'
 ```
 
 ### 5. Запуск
 
 Запустите основной скрипт `main.py`.
+В файле `main.py` вам нужно будет изменить переменную `INSTAGRAM_USERNAME` на имя целевого аккаунта.
 
 **Внимание:** В текущей версии `main.py` реализована **имитация** полного цикла для демонстрации логики, так как для реального тестирования требуются действующие ключи API и реальный URL Reels-видео с автомобилем.
 
@@ -70,9 +75,9 @@ export TELEGRAM_CHANNEL_ID='ВАШ_ID_КАНАЛА'
 ```python
 # main.py (пример реального запуска)
 if __name__ == '__main__':
-    REAL_REEL_URL = "https://www.instagram.com/reel/..." # <--- ЗАМЕНИТЕ НА РЕАЛЬНЫЙ URL
-    cleanup_media_dir()
-    process_reel(REAL_REEL_URL)
+    INSTAGRAM_USERNAME = "avtosalon_almaty" # <--- ЗАМЕНИТЕ НА РЕАЛЬНЫЙ АККАУНТ
+    REELS_TO_CHECK = 5 # Количество последних Reels для проверки
+    main_loop(INSTAGRAM_USERNAME, REELS_TO_CHECK)
 ```
 
 Запуск:

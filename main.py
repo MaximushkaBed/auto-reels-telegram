@@ -1,6 +1,8 @@
 import os
 import shutil
 from src.media_processor import process_media
+from src.instagram_fetcher import get_latest_reels_urls
+import json
 from src.asr_processor import transcribe_audio_revai as transcribe_audio
 from src.car_detector import detect_car_and_find_timestamp
 from src.nlp_parser import parse_transcription
@@ -18,11 +20,18 @@ def cleanup_media_dir():
     os.makedirs(MEDIA_DIR, exist_ok=True)
     os.makedirs(FRAMES_DIR, exist_ok=True)
 
-def process_reel(reel_url: str):
+def process_reel(reel_url: str, processed_reels: Dict[str, Any]):
     """
     Полный цикл обработки одного Reels-видео.
     """
     print(f"\n--- Начинаем обработку Reels: {reel_url} ---")
+    
+    # Проверяем, не был ли этот Reels уже обработан
+    if reel_url in processed_reels:
+        print("Этот Reels уже был обработан. Пропускаем.")
+        return
+    
+    # 1. Загрузка видео и извлечение аудио
     
     # 1. Загрузка видео и извлечение аудио
     video_path, audio_path = process_media(reel_url, MEDIA_DIR)
@@ -55,83 +64,87 @@ def process_reel(reel_url: str):
 
     # 5. Публикация в Telegram
     print("\n--- Публикация в Telegram ---")
-    publish_post(frame_path, car_info.description)
+    if publish_post(frame_path, car_info.description):
+        # 6. Сохранение в историю только при успешной публикации
+        processed_reels[reel_url] = {
+            "timestamp": time.time(),
+            "video_path": video_path,
+            "frame_path": frame_path,
+            "car_info": car_info.to_dict()
+        }
+        print("URL Reels добавлен в историю обработанных.")
     
     print("\n--- Обработка завершена ---")
 
-if __name__ == '__main__':
-    # В реальном приложении здесь будет логика получения новых Reels-ссылок
-    # Например, из базы данных, API Instagram или файла-очереди.
+import time
+from typing import Dict, Any
+
+PROCESSED_REELS_FILE = os.path.join(BASE_DIR, "processed_reels.json")
+
+def load_processed_reels() -> Dict[str, Any]:
+    """Загружает историю обработанных Reels из JSON-файла."""
+    if not os.path.exists(PROCESSED_REELS_FILE):
+        return {}
+    with open(PROCESSED_REELS_FILE, 'r', encoding='utf-8') as f:
+        try:
+            return json.load(f)
+        except json.JSONDecodeError:
+            return {}
+
+def save_processed_reels(processed_reels: Dict[str, Any]):
+    """Сохраняет историю обработанных Reels в JSON-файл."""
+    with open(PROCESSED_REELS_FILE, 'w', encoding='utf-8') as f:
+        json.dump(processed_reels, f, indent=4, ensure_ascii=False)
+
+def main_loop(instagram_username: str, reels_count: int = 5):
+    """
+    Основной цикл: получает новые Reels и запускает обработку.
+    """
+    print(f"\n--- Запуск цикла для @{instagram_username} ---")
     
-    # Для демонстрации используем тестовый URL
-    # ВНИМАНИЕ: Для работы с Instagram Reels требуется авторизация или использование API.
-    # Для теста используем общедоступное видео с YouTube, которое имитирует контент о продаже авто.
-    # ВАЖНО: Убедитесь, что тестовое видео содержит речь о продаже авто и визуально машину.
+    # 1. Загрузка истории
+    processed_reels = load_processed_reels()
     
-    # !!! ЗАМЕНИТЕ ЭТОТ URL НА РЕАЛЬНЫЙ ТЕСТОВЫЙ URL !!!
-    # В качестве заглушки используем Rick Astley, но он не пройдет детекцию авто и парсинг.
-    # Поэтому, для успешной демонстрации, я буду использовать фиктивные данные для ASR и Car Detector.
+    # 2. Получение последних Reels
+    reel_urls = get_latest_reels_urls(instagram_username, reels_count)
     
-    # --- Имитация полного цикла для демонстрации логики ---
-    
-    # 1. Очистка
-    cleanup_media_dir()
-    
-    # 2. Имитация успешной загрузки и извлечения
-    print("Имитация: Загрузка видео и извлечение аудио...")
-    mock_video_path = os.path.join(MEDIA_DIR, "mock_video.mp4")
-    mock_audio_path = os.path.join(MEDIA_DIR, "mock_audio.wav")
-    mock_frame_path = os.path.join(FRAMES_DIR, "frame_0014.jpg")
-    
-    # Создаем фиктивные файлы
-    with open(mock_video_path, 'w') as f: f.write("mock video content")
-    with open(mock_audio_path, 'w') as f: f.write("mock audio content")
-    try:
-        from PIL import Image
-        img = Image.new('RGB', (600, 400), color = 'blue')
-        img.save(mock_frame_path)
-    except ImportError:
-        print("PIL не установлен. Создайте фиктивный файл вручную.")
+    if not reel_urls:
+        print("Не удалось получить URL Reels. Проверьте имя пользователя и авторизацию yt-dlp.")
+        return
+
+    # 3. Обработка новых Reels (в обратном порядке, от старых к новым)
+    # Это гарантирует, что мы обрабатываем их в порядке публикации
+    for reel_url in reversed(reel_urls):
+        # Очистка временной директории перед каждой обработкой
+        cleanup_media_dir()
         
-    # 3. Имитация ASR
-    from src.asr_processor import TranscriptionResult, Word # Импортируем из обновленного модуля
-    mock_transcription = TranscriptionResult(
-        text="Привет, друзья! Сегодня у нас на обзоре отличный Hyundai Solaris 2018 года. Пробег всего 50 тысяч км. Коробка автомат, двигатель 1.6 литра. Цена 950 тысяч рублей. Находится в Москве. Звоните!",
-        words=[
-            Word(text="Привет,", start=0.1, end=0.5), Word(text="друзья!", start=0.6, end=1.0), 
-            Word(text="Сегодня", start=1.5, end=2.0), Word(text="у", start=2.1, end=2.2), Word(text="нас", start=2.3, end=2.5), Word(text="на", start=2.6, end=2.7), Word(text="обзоре", start=2.8, end=3.3), 
-            Word(text="отличный", start=3.5, end=4.0), Word(text="Hyundai", start=4.1, end=4.5), Word(text="Solaris", start=4.6, end=5.1), Word(text="2018", start=5.2, end=5.6), Word(text="года.", start=5.7, end=6.1), 
-            Word(text="Пробег", start=6.5, end=7.0), Word(text="всего", start=7.1, end=7.5), Word(text="50", start=7.6, end=7.8), Word(text="тысяч", start=7.9, end=8.3), Word(text="км.", start=8.4, end=8.7), 
-            Word(text="Коробка", start=9.0, end=9.5), Word(text="автомат,", start=9.6, end=10.1), Word(text="двигатель", start=10.2, end=10.8), Word(text="1.6", start=10.9, end=11.2), Word(text="литра.", start=11.3, end=11.7), 
-            Word(text="Цена", start=12.0, end=12.3), Word(text="950", start=12.4, end=12.7), Word(text="тысяч", start=12.8, end=13.2), Word(text="рублей.", start=13.3, end=13.8), 
-            Word(text="Находится", start=14.0, end=14.6), Word(text="в", start=14.7, end=14.8), Word(text="Москве.", start=14.9, end=15.4), Word(text="Звоните!", start=15.5, end=16.0),
-        ]
-    )
+        # Запуск сквозной обработки
+        process_reel(reel_url, processed_reels)
+        
+        # Сохранение истории после каждой успешной обработки
+        save_processed_reels(processed_reels)
+        
+    print("\n--- Цикл обработки завершен ---")
+
+
+if __name__ == '__main__':
+    # --- Реальный запуск ---
     
-    # 4. Имитация Car Detector
-    mock_t_car = 4.5 # Машина появилась на 4.5 секунде
+    # ВНИМАНИЕ: Для работы с Instagram через yt-dlp часто требуется авторизация.
+    # Рекомендуется установить переменные окружения:
+    # export YTDL_USER="username"
+    # export YTDL_PASS="password"
     
-    # 5. NLP-парсинг
-    from src.nlp_parser import parse_transcription
-    car_info = parse_transcription(mock_transcription, mock_t_car)
+    # !!! ЗАМЕНИТЕ ЭТО НА РЕАЛЬНЫЙ АККАУНТ !!!
+    INSTAGRAM_USERNAME = "instagram" # Пример: "avtosalon_almaty"
+    REELS_TO_CHECK = 5 # Количество последних Reels для проверки
     
-    # 6. Публикация
-    print("\n--- Имитация публикации в Telegram ---")
-    print(f"Будет отправлено фото: {mock_frame_path}")
-    print(f"С подписью:\n{car_info.description}")
+    main_loop(INSTAGRAM_USERNAME, REELS_TO_CHECK)
     
-    # publish_post(mock_frame_path, car_info.description) # Закомментировано, т.к. нет токена
-    
-    # 7. Очистка
-    cleanup_media_dir()
-    print("\nДемонстрация логики завершена. Файлы очищены.")
-    
-    # --- Реальный запуск (закомментирован) ---
-    # REAL_REEL_URL = "https://www.instagram.com/reel/..." 
-    # process_reel(REAL_REEL_URL)
-    
-    print("\nДля реального запуска замените тестовый URL и установите переменные окружения:")
+    print("\nДля реального запуска замените INSTAGRAM_USERNAME и установите переменные окружения:")
     print("export REVAI_ACCESS_TOKEN='ВАШ_ТОКЕН_REVAI'")
     print("export TELEGRAM_BOT_TOKEN='ВАШ_ТОКЕН_TELEGRAM'")
     print("export TELEGRAM_CHANNEL_ID='@ВАШ_КАНАЛ_ИЛИ_ID'")
+    print("export YTDL_USER='ВАШ_ЛОГИН_INSTAGRAM'")
+    print("export YTDL_PASS='ВАШ_ПАРОЛЬ_INSTAGRAM'")
     print("python3 main.py")
